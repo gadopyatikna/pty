@@ -18,12 +18,11 @@ func HandleConn(conn net.Conn) {
 	if err != nil {
 		panic(err)
 	}
+	defer unix.Close(mfd)
 
 	// 2. enalbe slave
-	// instead of unix.Unlockpt(master)
-	var unlock int32 = 0
-	if err := unix.IoctlSetInt(mfd, unix.TIOCSPTLCK, int(unlock)); err != nil {
-		panic(fmt.Errorf("unlockpt: %w", err))
+	if err := unlockpt(mfd); err != nil {
+		panic(err)
 	}
 
 	// 3.
@@ -31,8 +30,6 @@ func HandleConn(conn net.Conn) {
 	if err != nil {
 		panic(err)
 	}
-
-	// optional. unix.Grantpt(master)
 
 	// 4. open slave
 	sfd, err := unix.Open(slaveName, unix.O_RDWR|unix.O_NOCTTY, 0)
@@ -50,17 +47,17 @@ func HandleConn(conn net.Conn) {
 	// 5. run bash, connect it to slave PTY
 	cmd := exec.Command("/bin/bash")
 
-	defer slaveFile.Close()
 	cmd.Stdin = slaveFile
 	cmd.Stdout = slaveFile
 	cmd.Stderr = slaveFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setsid:  true,
-		Setctty: true,
+		Setctty: false,
 		Ctty:    int(slaveFile.Fd()),
 	}
 
 	if err := cmd.Start(); err != nil {
+		fmt.Println("Start cmd failed")
 		panic(err)
 	}
 
@@ -80,11 +77,51 @@ func HandleConn(conn net.Conn) {
 	wg.Wait()
 }
 
-func ptsname(mfd int) (string, error) {
-	var n int
-	if n, err := unix.IoctlGetInt(mfd, unix.TIOCGPTN); err != nil {
-		panic(fmt.Errorf("TIOCGPTN: %w %d", err, n))
+func fork(slaveName string) error {
+	var r1 uintptr
+	if r1, err := forkSyscall(); err != nil {
+		panic(fmt.Errorf("fork error: %d, %s", r1, err))
 	}
-	return fmt.Sprintf("/dev/pts/%d", n), nil
 
+	if r1 == 0 {
+		// CHILD
+		_, err := unix.Setsid() // new session
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "setsid failed:", err)
+			os.Exit(1)
+		}
+
+		// open slave inside child
+		sfd, err := unix.Open(slaveName, unix.O_RDWR, 0)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "open slave failed:", err)
+			os.Exit(1)
+		}
+
+		// set controlling terminal
+		if err := setCcty(sfd); err != nil {
+			panic(err)
+		}
+
+		// dup2 to stdin/out/err
+		unix.Dup2(sfd, 0)
+		unix.Dup2(sfd, 1)
+		unix.Dup2(sfd, 2)
+		if sfd > 2 {
+			unix.Close(sfd)
+		}
+
+		unix.Close(mfd)
+
+		// exec bash
+		bash := "/bin/bash"
+		unix.Exec(bash, []string{bash}, os.Environ())
+		os.Exit(0) // unreachable
+	}
+
+	// PARENT
+	childPid := int(r1)
+	fmt.Println("child pid:", childPid)
+
+	return nil
 }
