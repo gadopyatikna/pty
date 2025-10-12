@@ -2,6 +2,9 @@ package custom
 
 import (
 	"fmt"
+	"os"
+	"strconv"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -54,4 +57,19 @@ func ptsnameSyscall(fd int) (string, error) {
 		return "", errno
 	}
 	return fmt.Sprintf("/dev/pts/%d", n), nil
+}
+
+func ptsnameFile(f *os.File) (string, error) {
+	var n _C_uint
+	err := ioctl(f, syscall.TIOCGPTN, uintptr(unsafe.Pointer(&n))) //nolint:gosec // Expected unsafe pointer for Syscall call.
+	if err != nil {
+		return "", err
+	}
+	return "/dev/pts/" + strconv.Itoa(int(n)), nil
+}
+
+func unlockptFile(f *os.File) error {
+	var u _C_int
+	// use TIOCSPTLCK with a pointer to zero to clear the lock.
+	return ioctl(f, syscall.TIOCSPTLCK, uintptr(unsafe.Pointer(&u))) //nolint:gosec // Expected unsafe pointer for Syscall call.
 }

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"pty-test-server/custom"
+	"pty-test-server/creak"
 )
 
 func main() {
@@ -27,6 +27,6 @@ func main() {
 			fmt.Println("accept:", err)
 			continue
 		}
-		go custom.HandleConn(conn)
+		go creak.HandleConn(conn)
 	}
 }
