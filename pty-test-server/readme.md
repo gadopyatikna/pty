@@ -1,10 +1,14 @@
+# 🧩 run docker go cntr
+```bash
 docker run --rm -it \
   -v "$PWD":/app \
   -w /app \
   -p 8080:8080 \
   golang:1.24 bash
+```
 
-for dlv debug:
+# for dlv debug:
+```bash
 docker run --rm -it \
   -v "$PWD":/app \
   -w /app \
@@ -21,12 +25,14 @@ export PATH=$PATH:/go/bin
 
 ps aux | grep pty 
 dlv attach <PID> --headless --listen=:40000 --api-version=2 --accept-multiclient
+```
 
-docker:
+# via dockerfile
+```bash
 docker build -t go-debug-app .  
 docker run --rm -it \
   -w /app \
   -p 8080:8080 \
   -p 40000:40000 \
    go-debug-app
-
+```
