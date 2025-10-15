@@ -8,7 +8,7 @@
       "mode": "remote",
       "host": "127.0.0.1",
       "port": 40000,
-      "cwd": "${workspaceFolder}",
+      "cwd": "${workspace}",
       "remotePath": "/app",
       "substitutePath": [
         { "from": "/app", "to": "${workspaceFolder}" }
